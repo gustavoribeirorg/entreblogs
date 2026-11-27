@@ -106,6 +106,40 @@ function validHttpUrl(value, base) {
   }
 }
 
+function normalizeParagraphTags(html) {
+  const blockElements = new Set([
+    'address', 'article', 'aside', 'blockquote', 'details', 'div', 'dl', 'fieldset',
+    'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+    'header', 'hgroup', 'hr', 'main', 'menu', 'nav', 'ol', 'pre', 'section', 'table', 'ul',
+  ]);
+  let paragraphOpen = false;
+
+  const normalized = html.replace(/<\/?([a-z][\w:-]*)\b[^>]*>/gi, (tag, rawName) => {
+    const name = rawName.toLowerCase();
+    const closing = /^<\//.test(tag);
+
+    if (name === 'p') {
+      if (closing) {
+        if (!paragraphOpen) return '';
+        paragraphOpen = false;
+        return tag;
+      }
+      const prefix = paragraphOpen ? '</p>' : '';
+      paragraphOpen = true;
+      return `${prefix}${tag}`;
+    }
+
+    if (!closing && paragraphOpen && blockElements.has(name)) {
+      paragraphOpen = false;
+      return `</p>${tag}`;
+    }
+
+    return tag;
+  });
+
+  return paragraphOpen ? `${normalized}</p>` : normalized;
+}
+
 function cleanDescription(value, baseUrl) {
   let html = decodeHtmlEntities(decodeXmlEntities(value))
     // Common named HTML entities are not valid in XML CDATA consumers.
@@ -144,9 +178,13 @@ function cleanDescription(value, baseUrl) {
 
   // Strip all remaining tags that are forbidden in RSS descriptions while
   // retaining their readable contents and safe formatting.
-  return html
+  html = html
+    // TOC is a non-standard wrapper used by some source blogs; keep its contents.
+    .replace(/<\/?toc\b[^>]*>/gi, '')
     .replace(/<\/?(?:link|script|style|iframe|svg|o:p)\b[^>]*>/gi, '')
     .replace(/&(?!#\d+;|#x[\da-f]+;|amp;|lt;|gt;|quot;|apos;)/gi, '&amp;');
+
+  return normalizeParagraphTags(html);
 }
 
 function xmlAttributeEscape(value) {
